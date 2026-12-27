@@ -1057,70 +1057,122 @@ window.PUNTOS=[
 // Modo de realidad virtual (WebXR). El plano (x,y,z) pasa a la escena como (x,z,-y)
 window.iniciarVR=function(VI){
 const {T,ren,esc,rig,rayo,cerca,pt,pisa,W,D}=VI.k,bv=document.getElementById('bv'),xr=navigator.xr;
-const VIO='#5C068C',NOM=['','Actual','Tras las obras','Completo'],AY={n:'Cómo moverte',e:'FabLab de Náutica, a tamaño real',t:'Gatillo o pellizco: apunta al suelo para ir allí, o a un equipo para leer qué es.\nPalanca izquierda: caminar.\nPalanca derecha: girar.\nA o X: cambiar entre actual, tras las obras y completo.\nB o Y: ver esta ayuda.'};
-ren.xr.enabled=true;ren.xr.setReferenceSpaceType('local-floor');
+const VIO='#5C068C',NOM=['','Actual','Tras las obras','Completo'],DES=['','La sala como está hoy.','Paredes blancas, suelo verde, instalación nueva y muebles en su sitio.','La sala con todo el equipamiento previsto.'];
+const AY={n:'Cómo moverte',e:'FabLab de Náutica, a tamaño real',t:'Menú: botón X o Y del mando izquierdo. Sin mandos, mira la palma de tu mano izquierda.\nGatillo o pellizco: apunta al suelo para ir allí, o a un equipo para leer qué es.\nPalanca izquierda: caminar. Palanca derecha: girar.\nA: cambiar de estado. B: ver esta ayuda.'};
+ren.xr.enabled=true;ren.xr.setReferenceSpaceType('local-floor');ren.localClippingEnabled=true;
 if(xr&&xr.isSessionSupported)xr.isSessionSupported('immersive-vr').then(s=>{bv.hidden=!s}).catch(()=>{});
 bv.onclick=async()=>{bv.disabled=true;try{const s=await xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});await ren.xr.setSession(s)}catch(e){bv.textContent='No se pudo entrar'}bv.disabled=false};
 
-// textos dibujados en un lienzo
-function lienzo(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return t}
-const F=(p,b)=>`${b?600:400} ${p}px "Argentum Sans",Montserrat,Arial,sans-serif`;
-const med=document.createElement('canvas').getContext('2d');
-function partir(t,f,w){med.font=f;const o=[];for(const pa of t.split('\n')){let l='';for(const q of pa.split(' ')){if(l&&med.measureText(l+' '+q).width>w){o.push(l);l=q}else l=l?l+' '+q:q}o.push(l)}return o}
-const plano=ord=>{const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({depthTest:false,depthWrite:false,transparent:true,fog:false}));m.renderOrder=ord;m.visible=false;esc.add(m);return m};
-const panel=plano(20),rot=plano(22);
-function pon(m,tx,w,h){if(m.material.map)m.material.map.dispose();m.material.map=tx;m.material.needsUpdate=true;m.scale.set(w,h,1);m.visible=true}
-function abrirPanel(h){const w=1000,A=partir(h.n,F(54,1),w-100),B=partir(h.e,F(34,1),w-100),C=partir(h.t,F(38),w-100),H=60+A.length*64+B.length*46+24+C.length*52+44;
- pon(panel,lienzo(w,H,g=>{g.fillStyle='#fff';g.fillRect(0,0,w,H);g.fillStyle=VIO;g.fillRect(0,0,w,14);let y=88;const f=(L,fo,c,s)=>{g.font=fo;g.fillStyle=c;for(const l of L){g.fillText(l,50,y);y+=s}};f(A,F(54,1),VIO,64);y-=12;f(B,F(34,1),'#595959',46);y+=24;f(C,F(38),'#1A1A1A',52)}),.78,.78*H/w);
- const c=cabeza(),d=new T.Vector3(0,0,-1).applyAxisAngle(EY,c.g);panel.position.set(c.x+d.x*1.15,Math.max(.75,c.h-.12),c.z+d.z*1.15);panel.rotation.set(0,c.g,0)}
-let rotTxt='';
-function rotulo(t,pos,c){if(t!==rotTxt){rotTxt=t;med.font=F(44,1);const w=Math.ceil(med.measureText(t).width)+60;pon(rot,lienzo(w,84,g=>{g.fillStyle='#fff';g.fillRect(0,0,w,84);g.fillStyle=VIO;g.fillRect(0,0,10,84);g.font=F(44,1);g.fillStyle='#1A1A1A';g.fillText(t,34,57)}),1,1);rot.userData.k=w/84}
- const l=Math.hypot(pos.x-c.x,pos.y-c.h,pos.z-c.z),s=.034*Math.max(.8,l);rot.scale.set(s*rot.userData.k,s,1);rot.position.copy(pos);rot.lookAt(c.x,c.h,c.z);rot.visible=true}
-
-// marcas de los equipos
-const EY=new T.Vector3(0,1,0),marcas=new T.Group();marcas.visible=false;esc.add(marcas);const gM=new T.SphereGeometry(.022,14,10),mM=new T.MeshBasicMaterial({color:VIO});
-function marcar(){marcas.clear();for(const h of VI.lista){const m=new T.Mesh(gM,mM);m.position.set(h.p[0],h.p[2],-h.p[1]);marcas.add(m)}}
-const aro=new T.Mesh(new T.RingGeometry(.13,.18,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:VIO,transparent:true,opacity:.9,depthTest:false}));aro.renderOrder=15;aro.visible=false;esc.add(aro);
-
-// cabeza: posición y giro en la escena
-const v1=new T.Vector3(),v2=new T.Vector3(),qq=new T.Quaternion(),ee=new T.Euler(0,0,0,'YXZ'),loc={x:0,h:1.6,z:0,g:0,ok:false};
+const EY=new T.Vector3(0,1,0),v1=new T.Vector3(),v2=new T.Vector3(),v3=new T.Vector3(),qq=new T.Quaternion(),ee=new T.Euler(0,0,0,'YXZ');
+// ---------- cabeza y colocación. E: cuántas veces mayor es el visitante (8 al ver la maqueta)
+let E=1,maq=false,nombres=false,guia=-1,nuevo=0;const loc={x:0,h:1.6,z:0,g:0},C0=new T.Vector3(W/2,0,-D/2);
 function leer(){const f=ren.xr.getFrame(),r=ren.xr.getReferenceSpace(),p=f&&r&&f.getViewerPose(r);if(!p)return false;const{position:o,orientation:q}=p.transform;loc.x=o.x;loc.h=o.y;loc.z=o.z;ee.setFromQuaternion(qq.set(q.x,q.y,q.z,q.w));loc.g=ee.y;return true}
-function cabeza(){v1.set(loc.x,0,loc.z).applyAxisAngle(EY,rig.rotation.y);return{x:rig.position.x+v1.x,z:rig.position.z+v1.z,h:loc.h+rig.position.y,g:loc.g+rig.rotation.y}}
-function llevar(x,z,g){if(g!==undefined)rig.rotation.y=g-loc.g;v1.set(loc.x,0,loc.z).applyAxisAngle(EY,rig.rotation.y);rig.position.set(x-v1.x,0,z-v1.z);rig.updateMatrixWorld(true)}
+function cabeza(){v3.set(loc.x*E,0,loc.z*E).applyAxisAngle(EY,rig.rotation.y);return{x:rig.position.x+v3.x,z:rig.position.z+v3.z,h:loc.h*E+rig.position.y,g:loc.g+rig.rotation.y}}
+function llevar(x,z,g){if(g!==undefined)rig.rotation.y=g-loc.g;v3.set(loc.x*E,0,loc.z*E).applyAxisAngle(EY,rig.rotation.y);rig.position.x=x-v3.x;rig.position.z=z-v3.z;rig.updateMatrixWorld(true)}
 
-// mandos o manos
+// ---------- tableros: ficha y menú, dibujados en un lienzo con zonas que se pulsan
+const F=(p,b)=>`${b?600:400} ${p}px "Argentum Sans",Montserrat,Arial,sans-serif`,med=document.createElement('canvas').getContext('2d');
+function partir(t,f,w){med.font=f;const o=[];for(const pa of t.split('\n')){let l='';for(const q of pa.split(' ')){if(l&&med.measureText(l+' '+q).width>w){o.push(l);l=q}else l=l?l+' '+q:q}o.push(l)}return o}
+function malla(ord){const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({depthTest:false,depthWrite:false,transparent:true,fog:false,side:T.DoubleSide}));m.renderOrder=ord;m.visible=false;esc.add(m);return m}
+function textura(c){const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return t}
+function tablero(ord){const m=malla(ord),tb={m,regs:[],so:-1};
+ tb.pinta=()=>{const g=tb.c.getContext('2d'),w=tb.c.width,h=tb.c.height;g.fillStyle='#fff';g.fillRect(0,0,w,h);g.fillStyle=VIO;g.fillRect(0,0,w,14);tb.fondo(g);
+  tb.regs.forEach((r,i)=>{g.fillStyle=r.on?VIO:'#EFE6F4';g.fillRect(r.x,r.y,r.w,r.h);if(i===tb.so){g.strokeStyle=r.on?'#fff':VIO;g.lineWidth=8;g.strokeRect(r.x+8,r.y+8,r.w-16,r.h-16)}g.fillStyle=r.on?'#fff':VIO;let p=r.p||44;do g.font=F(p,1);while(g.measureText(r.t).width>r.w-36&&--p>24);g.textAlign='center';g.fillText(r.t,r.x+r.w/2,r.y+r.h/2+p*.35);g.textAlign='left'});tb.tx.needsUpdate=true};
+ tb.abre=(w,h,fondo,regs)=>{if(!tb.c||tb.c.width!==w||tb.c.height!==h){tb.c=document.createElement('canvas');tb.c.width=w;tb.c.height=h;tb.tx&&tb.tx.dispose();tb.tx=m.material.map=textura(tb.c);m.material.needsUpdate=true}tb.fondo=fondo;tb.regs=regs;tb.so=-1;tb.pinta();m.visible=true};
+ tb.zona=uv=>tb.regs.findIndex(r=>uv.x*tb.c.width>r.x&&uv.x*tb.c.width<r.x+r.w&&(1-uv.y)*tb.c.height>r.y&&(1-uv.y)*tb.c.height<r.y+r.h);
+ tb.sobre=i=>{if(i!==tb.so&&m.visible){tb.so=i;tb.pinta()}};return tb}
+const ficha=tablero(20),menu=tablero(24),panel=ficha.m;
+function abrirPanel(h,lado=0,regs){const w=1000,A=partir(h.n,F(54,1),w-100),B=partir(h.e,F(34,1),w-100),C=partir(h.t,F(38),w-100),b=60+A.length*64+B.length*46+24+C.length*52+44,H=b+(regs?130:0);
+ if(regs)regs.forEach((r,i)=>Object.assign(r,{x:50+i*305,y:b-10,w:290,h:100,p:38}));
+ ficha.abre(w,H,g=>{let y=88;const f=(L,fo,c,s)=>{g.font=fo;g.fillStyle=c;for(const l of L){g.fillText(l,50,y);y+=s}};f(A,F(54,1),VIO,64);y-=12;f(B,F(34,1),'#595959',46);y+=24;f(C,F(38),'#1A1A1A',52)},regs||[]);
+ const c=cabeza(),d=v1.set(0,0,-1).applyAxisAngle(EY,c.g-lado);panel.scale.set(.78*E,.78*H/w*E,1);panel.position.set(c.x+d.x*1.15*E,Math.max(rig.position.y+.75*E,c.h-.12*E),c.z+d.z*1.15*E);panel.rotation.set(0,c.g-lado,0)}
+function cierraFicha(){panel.visible=false;guia=-1}
+
+// ---------- menú de la mano izquierda
+function verMenu(mano){
+ const v=VI.ver(),w=800,R=[1,2,3].map((k,i)=>({x:40+i*245,y:150,w:230,h:110,p:34,t:k===2?'Tras obras':NOM[k],on:k===v,f:()=>{if(k!==VI.ver())estado(k);verMenu()}}));
+ [[nombres?'Ocultar nombres':'Ver nombres',()=>{nombres=!nombres;verMenu()},nombres],[maq?'Entrar en la sala':'Desde arriba',()=>{menu.m.visible=false;maqueta(!maq)}],['Visita guiada',()=>{menu.m.visible=false;paseo(0)}],['Ayuda',()=>{menu.m.visible=false;guia=-1;abrirPanel(AY)}],['Salir de VR',()=>{const s=ren.xr.getSession();s&&s.end()}]].forEach((o,i)=>R.push({x:40,y:290+i*130,w:720,h:114,t:o[0],f:o[1],on:!!o[2]}));
+ R.push({x:670,y:34,w:90,h:90,t:'×',p:60,f:()=>{menu.m.visible=false}});
+ const so=menu.so,ya=menu.m.visible;menu.abre(w,960,g=>{g.font=F(56,1);g.fillStyle=VIO;g.fillText('Menú',40,100)},R);if(ya)menu.sobre(so);
+ if(!mano&&ya)return;const c=cabeza();
+ if(mano){v1.setFromMatrixPosition(mano.matrixWorld);v1.y+=.2*E}else v1.set(c.x,c.h,c.z).add(v2.set(-.25,-.1,-.6).multiplyScalar(E).applyAxisAngle(EY,c.g));
+ // a una distancia cómoda para leer
+ v2.set(v1.x-c.x,v1.y-c.h,v1.z-c.z);v2.y=Math.max(-.32*E,Math.min(.05*E,v2.y));const l=Math.hypot(v2.x,v2.z)||1,q=Math.max(.52*E,Math.min(.75*E,l))/l;menu.m.position.set(c.x+v2.x*q,c.h+v2.y,c.z+v2.z*q);menu.m.scale.set(.36*E,.36*1.2*E,1);menu.m.lookAt(c.x,c.h,c.z)}
+function estado(v){VI.version(v);marcar();recorte();if(!menu.m.visible){guia=-1;abrirPanel({n:NOM[v],e:'Estado '+v+' de 3',t:DES[v]})}else if(guia>=0)cierraFicha()}
+
+// ---------- maqueta: la sala a escala 1:8, sin techo y con las paredes cortadas
+const CORTE=2.25,planoC=[new T.Plane(new T.Vector3(0,-1,0),CORTE)];let disco=null;esc.traverse(o=>{if(o.geometry&&o.geometry.type==='CircleGeometry')disco=o});
+function recorte(){for(const m of VI.k.mats())m.clippingPlanes=maq?planoC:null}
+function maqueta(s,x,y){if(s===maq)return;cierraFicha();
+ if(s){const c=cabeza();VI.yo.x=c.x;VI.yo.y=-c.z}
+ maq=s;E=s?8:1;rig.scale.setScalar(E);VI.verArriba(s);disco.visible=!s;esc.fog.near=s?300:14;esc.fog.far=s?400:38;recorte();marcar();
+ if(s){const g=loc.g+rig.rotation.y;rig.position.y=-Math.max(.35,loc.h-.72)*E;llevar(C0.x+Math.sin(g)*.85*E,C0.z+Math.cos(g)*.85*E)}
+ else{rig.position.y=0;const q=pt(cerca(x===undefined?VI.yo.x:x,x===undefined?VI.yo.y:y,VI.k.libre()));llevar(q[0],-q[1])}}
+function girar(a){if(maq){rig.position.sub(C0).applyAxisAngle(EY,a).add(C0);rig.rotation.y+=a;rig.updateMatrixWorld(true)}else{const c=cabeza();llevar(c.x,c.z,c.g+a)}}
+
+// ---------- visita guiada
+function paseo(i){const L=VI.lista;i=(i+L.length)%L.length;if(maq)maqueta(false);const h=L[i],q=pisa(h.d[0],h.d[1])?h.d:pt(cerca(h.d[0],h.d[1],VI.k.libre()));llevar(q[0],-q[1],Math.atan2(q[0]-h.p[0],h.p[1]-q[1]));
+ abrirPanel({n:h.n,e:h.e+' · '+(i+1)+' de '+L.length,t:h.t},.5,[{t:'Anterior',f:()=>paseo(i-1)},{t:'Siguiente',on:true,f:()=>paseo(i+1)},{t:'Terminar',f:cierraFicha}]);guia=i}
+
+// ---------- rótulos y marcas de los equipos
+const cache={};function rotulo(t){if(cache[t])return cache[t];med.font=F(44,1);const w=Math.ceil(med.measureText(t).width)+60,c=document.createElement('canvas');c.width=w;c.height=84;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,84);g.fillStyle=VIO;g.fillRect(0,0,10,84);g.font=F(44,1);g.fillStyle='#1A1A1A';g.fillText(t,34,57);return cache[t]={tx:textura(c),k:w/84}}
+function ponRotulo(m,t,p,c){const r=rotulo(t);if(m.material.map!==r.tx){m.material.map=r.tx;m.material.needsUpdate=true}const s=.034*Math.max(.8*E,Math.hypot(p.x-c.x,p.y-c.h,p.z-c.z));m.scale.set(s*r.k,s,1);m.position.copy(p);m.lookAt(c.x,c.h,c.z);m.visible=true}
+const rot=malla(18),rots=[],marcas=new T.Group();marcas.visible=false;esc.add(marcas);const gM=new T.SphereGeometry(.022,14,10),mM=new T.MeshBasicMaterial({color:VIO,fog:false});
+function marcar(){marcas.clear();for(const h of VI.lista){const m=new T.Mesh(gM,mM);m.position.set(h.p[0],h.p[2],-h.p[1]);m.scale.setScalar(maq?2.6:1);m.visible=!maq||h.p[2]<CORTE;marcas.add(m)}for(const m of rots)m.visible=false}
+let cu=0;function verNombres(c){if(!nombres){for(const m of rots)m.visible=false;return}
+ const L=VI.lista,rev=cu++%8===0,o=[c.x,-c.z,c.h],S=[];
+ L.forEach((h,i)=>{if(!rots[i])rots[i]=malla(16);const d=[h.p[0]-o[0],h.p[1]-o[1],h.p[2]-o[2]],l=Math.hypot(...d);if(rev)h.vr=maq?h.p[2]<CORTE:l<4.5&&rayo(o,d.map(v=>v/l),l-.12,true)[0]>=l-.13;if(h.vr)S.push([l,i,Math.atan2(d[0],d[1]),Math.asin(d[2]/l)])});
+ for(const m of rots)m.visible=false;S.sort((a,b)=>a[0]-b[0]);const oc=[];
+ for(const[l,i,a,b]of S){const an=.034*Math.max(1,.8*E/l)*rotulo(L[i].n).k/2;if(oc.some(q=>Math.abs(Math.atan2(Math.sin(q[0]-a),Math.cos(q[0]-a)))*Math.cos(b)<q[2]+an&&Math.abs(q[1]-b)<.042))continue;oc.push([a,b,an]);ponRotulo(rots[i],L[i].n,v1.set(L[i].p[0],L[i].p[2],-L[i].p[1]),c)}}
+const aro=new T.Mesh(new T.RingGeometry(.13,.18,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:VIO,transparent:true,opacity:.9,depthTest:false,fog:false}));aro.renderOrder=15;aro.visible=false;esc.add(aro);
+
+// ---------- mandos o manos
+const gJ=new T.SphereGeometry(1,10,8),mJ=new T.MeshLambertMaterial({color:'#c9b4d6',fog:false}),mt=new T.Matrix4();
 const mandos=[0,1].map(i=>{const c=ren.xr.getController(i);rig.add(c);
- const ra=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,-.03),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:VIO,transparent:true,opacity:.75}));
- const cu=new T.Mesh(new T.BoxGeometry(.03,.03,.11),new T.MeshLambertMaterial({color:'#3a3f47'}));cu.position.z=.04;c.add(ra,cu);const o={c,ra,cu,src:null,b:[0,0],gir:false,ap:null};
- c.addEventListener('connected',e=>{o.src=e.data;if(e.data.handedness==='right')activo=o;cu.visible=!e.data.hand});c.addEventListener('disconnected',()=>{o.src=null;o.ap=null});
- c.addEventListener('select',()=>{activo=o;apuntar(o);pulsar(o.ap)});return o});
-let activo=mandos[0],nuevo=false;
+ const ra=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,-.03),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:VIO,transparent:true,opacity:.75,fog:false}));
+ const cuer=new T.Mesh(new T.BoxGeometry(.03,.03,.11),new T.MeshLambertMaterial({color:'#3a3f47',fog:false}));cuer.position.z=.04;c.add(ra,cuer);
+ const dedos=new T.InstancedMesh(gJ,mJ,25);dedos.frustumCulled=false;dedos.visible=false;rig.add(dedos);
+ const o={c,ra,cu:cuer,dedos,src:null,b:[0,0],gir:false,ap:null,palma:0,abierta:false};
+ c.addEventListener('connected',e=>{o.src=e.data;if(e.data.handedness==='right')activo=o;cuer.visible=!e.data.hand});c.addEventListener('disconnected',()=>{o.src=null;o.ap=null;o.palma=0;o.abierta=false;dedos.visible=false});
+ c.addEventListener('select',()=>{if(o.palma>0)return;activo=o;apuntar(o);pulsar(o.ap)});return o});
+let activo=mandos[0];
+// articulaciones de la mano y gesto de mirarse la palma izquierda
+function mano(m,dt){const h=m.src&&m.src.hand,f=ren.xr.getFrame(),r=ren.xr.getReferenceSpace();if(!h||!f.getJointPose){m.dedos.visible=false;return}
+ const P={};let n=0;for(const[k,j]of h){const p=f.getJointPose(j,r);if(!p)continue;const q=p.transform.position;P[k]=new T.Vector3(q.x,q.y,q.z);const s=p.radius||.008;mt.makeScale(s,s,s).setPosition(q.x,q.y,q.z);m.dedos.setMatrixAt(n++,mt)}
+ m.dedos.count=n;m.dedos.instanceMatrix.needsUpdate=true;m.dedos.visible=n>0;
+ if(m.src.handedness!=='left')return;const w=P.wrist,a=P['index-finger-metacarpal'],b=P['pinky-finger-metacarpal'];if(!w||!a||!b){m.palma=0;return}
+ const nor=b.sub(w).cross(a.sub(w)).normalize(),al=new T.Vector3(loc.x,loc.h,loc.z).sub(w),l=al.length();al.divideScalar(l);
+ const mira=v2.set(0,0,-1).applyAxisAngle(EY,loc.g),de=Math.hypot(al.x,al.z)||1,ok=nor.dot(al)>(m.palma>0?.55:.75)&&l<.75&&-(al.x*mira.x+al.z*mira.z)/de>.5;
+ m.palma=ok?m.palma+dt:0;if(!ok)m.abierta=false;else if(m.palma>.35&&!m.abierta){m.abierta=true;verMenu(m.c)}}
 const RC=new T.Raycaster();
 function apuntar(m){m.ap=null;m.c.updateWorldMatrix(true,false);v1.setFromMatrixPosition(m.c.matrixWorld);v2.set(0,0,-1).transformDirection(m.c.matrixWorld);
- if(panel.visible){RC.set(v1,v2);const q=RC.intersectObject(panel)[0];if(q)return m.ap={t:q.distance,panel:true}}
- const o=[v1.x,-v1.z,v1.y],d=[v2.x,-v2.z,v2.y],[t,b]=rayo(o,d,12,true);if(!b)return m.ap={t:3};
+ RC.set(v1,v2);for(const tb of[menu,ficha])if(tb.m.visible){tb.m.updateMatrixWorld();const q=RC.intersectObject(tb.m)[0];if(q)return m.ap={t:q.distance,tb,z:tb.zona(q.uv)}}
+ let o=[v1.x,-v1.z,v1.y],d=[v2.x,-v2.z,v2.y],t0=0;if(maq&&o[2]>CORTE){if(d[2]>-.01)return m.ap={t:3*E};t0=(CORTE-o[2])/d[2];o=o.map((v,k)=>v+d[k]*t0)}
+ const[t,b]=rayo(o,d,12*E,!maq);if(!b)return m.ap={t:3*E};
  const p=o.map((v,k)=>v+d[k]*t);let i=-1,vol=1e9;VI.lista.forEach((h,j)=>{const r=h.r;if([0,1,2].every(k=>p[k]>r[2*k]-.02&&p[k]<r[2*k+1]+.02)){const w=(r[1]-r[0])*(r[3]-r[2])*(r[5]-r[4]);if(w<vol){vol=w;i=j}}});
- const a={t,p,i};if(p[2]<.05&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<D){const q=pisa(p[0],p[1])?[p[0],p[1]]:pt(cerca(p[0],p[1],VI.k.libre()));if(Math.hypot(q[0]-p[0],q[1]-p[1])<.6)a.ir=q}
+ const a={t:t+t0,p,i};if(p[2]<.05&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<D){const q=pisa(p[0],p[1])?[p[0],p[1]]:pt(cerca(p[0],p[1],VI.k.libre()));if(Math.hypot(q[0]-p[0],q[1]-p[1])<.6)a.ir=q}
  return m.ap=a}
-function pulsar(a){if(!a)return;if(a.panel){panel.visible=false;return}if(a.ir){panel.visible=false;llevar(a.ir[0],-a.ir[1]);return}if(a.i>=0)abrirPanel(VI.lista[a.i]);else panel.visible=false}
-function estado(){const v=VI.ver()%3+1;VI.version(v);marcar();abrirPanel({n:NOM[v],e:'Estado '+v+' de 3',t:['','La sala como está hoy.','Paredes blancas, suelo verde, instalación nueva y muebles en su sitio.','La sala con todo el equipamiento previsto.'][v]})}
+function pulsar(a){if(!a)return;if(a.tb){const r=a.tb.regs[a.z];if(r)r.f();else if(a.tb===ficha&&guia<0)cierraFicha();return}
+ if(a.ir){cierraFicha();if(maq)maqueta(false,a.ir[0],a.ir[1]);else llevar(a.ir[0],-a.ir[1]);return}if(a.i>=0){guia=-1;abrirPanel(VI.lista[a.i])}else if(guia<0)cierraFicha()}
 
 function andar(dx,dy){const c=cabeza(),x=c.x,y=-c.z,li=(a,b)=>pisa(a,b)||!pisa(x,y)&&a>.2&&a<W-.2&&b>.2&&b<D-.2;let e=0,f=0;if(li(x+dx,y+dy)){e=dx;f=dy}else if(li(x+dx,y))e=dx;else if(li(x,y+dy))f=dy;rig.position.x+=e;rig.position.z-=f}
 function paso(dt){if(!leer())return;
- if(nuevo){const solo=nuevo;nuevo=false;llevar(VI.yo.x,-VI.yo.y,Math.PI+VI.yo.g);if(solo!==2)abrirPanel(AY)}
- for(const m of mandos){const g=m.src&&m.src.gamepad;if(!g||m.src.hand)continue;const x=g.axes[2]||0,y=g.axes[3]||0;
-  if(m.src.handedness==='left'){const l=Math.hypot(x,y);if(l>.15){const c=cabeza();v1.set(x,0,y).applyAxisAngle(EY,c.g).multiplyScalar(1.3*dt/Math.max(1,l));andar(v1.x,-v1.z)}}
-  else{if(Math.abs(x)>.7&&!m.gir){m.gir=true;const c=cabeza();llevar(c.x,c.z,c.g-Math.sign(x)*Math.PI/6)}else if(Math.abs(x)<.3)m.gir=false}
-  [4,5].forEach((k,j)=>{const p=g.buttons[k]&&g.buttons[k].pressed?1:0;if(p&&!m.b[j]){if(j)panel.visible?panel.visible=false:abrirPanel(AY);else estado()}m.b[j]=p})}
- rig.updateMatrixWorld(true);aro.visible=false;let ro=false;const c=cabeza();
- for(const m of mandos){m.ra.visible=!!m.src;if(!m.src)continue;const a=apuntar(m);m.ra.scale.z=a.t;
+ if(nuevo){const solo=nuevo;nuevo=0;if(solo===1||!maq)llevar(VI.yo.x,-VI.yo.y,Math.PI+VI.yo.g);if(solo===1)abrirPanel(AY)}
+ for(const m of mandos){mano(m,dt);const g=m.src&&m.src.gamepad;if(!g||m.src.hand)continue;const x=g.axes[2]||0,y=g.axes[3]||0,iz=m.src.handedness==='left';
+  if(iz&&!maq){const l=Math.hypot(x,y);if(l>.15){const c=cabeza();v1.set(x,0,y).applyAxisAngle(EY,c.g).multiplyScalar(1.3*dt/Math.max(1,l));andar(v1.x,-v1.z)}}
+  else{if(Math.abs(x)>.7&&!m.gir){m.gir=true;girar(-Math.sign(x)*Math.PI/6)}else if(Math.abs(x)<.3)m.gir=false}
+  [4,5].forEach((k,j)=>{const p=g.buttons[k]&&g.buttons[k].pressed?1:0;if(p&&!m.b[j]){if(iz){if(menu.m.visible)menu.m.visible=false;else verMenu(m.c)}else if(j)panel.visible?cierraFicha():abrirPanel(AY);else{estado(VI.ver()%3+1);if(menu.m.visible)verMenu()}}m.b[j]=p})}
+ rig.updateMatrixWorld(true);aro.visible=false;let ro=false;const c=cabeza();if(menu.m.visible&&Math.hypot(menu.m.position.x-c.x,menu.m.position.z-c.z)>1.6*E)menu.m.visible=false;
+ verNombres(c);let sm=-1,sf=-1;
+ for(const m of mandos){m.ra.visible=!!m.src&&!(m.palma>0);if(!m.ra.visible)continue;const a=apuntar(m);m.ra.scale.z=a.t/E;
+  if(a.tb===menu&&a.z>=0)sm=a.z;if(a.tb===ficha&&a.z>=0)sf=a.z;
   if(m!==activo&&activo.src)continue;
-  if(a.ir){aro.visible=true;aro.position.set(a.ir[0],.012,-a.ir[1])}
-  else if(a.i>=0){rotulo(VI.lista[a.i].n,v1.set(a.p[0],a.p[2],-a.p[1]).lerp(v2.set(c.x,c.h,c.z),.12).add(new T.Vector3(0,.07,0)),c);ro=true}}
- if(!ro)rot.visible=false}
-ren.xr.addEventListener('sessionstart',()=>{VI.cerrar();VI.verArriba(false);ren.xr.setFoveation(.3);nuevo=true;marcar();marcas.visible=true;const r=ren.xr.getReferenceSpace();r&&r.addEventListener&&r.addEventListener('reset',()=>{const c=cabeza();VI.yo.x=c.x;VI.yo.y=-c.z;VI.yo.g=c.g-Math.PI;nuevo=2})});
-ren.xr.addEventListener('sessionend',()=>{const c=cabeza(),q=pt(cerca(c.x,-c.z,VI.k.libre()));VI.yo.x=q[0];VI.yo.y=q[1];VI.yo.g=c.g-Math.PI;VI.yo.a=-.2;rig.position.set(0,0,0);rig.rotation.y=0;panel.visible=rot.visible=aro.visible=marcas.visible=false;for(const m of mandos)m.ra.visible=m.cu.visible=false;setTimeout(VI.k.talla,50)});
-window.VR={paso,cabeza,mandos,panel,rot,aro,llevar};
+  if(a.ir){aro.visible=true;aro.scale.setScalar(maq?1.6:1);aro.position.set(a.ir[0],.012,-a.ir[1])}
+  else if(a.i>=0){ponRotulo(rot,VI.lista[a.i].n,v1.set(a.p[0],a.p[2],-a.p[1]).lerp(v2.set(c.x,c.h,c.z),.12).add(v3.set(0,.07*(maq?4:1),0)),c);ro=true}}
+ menu.sobre(sm);ficha.sobre(sf);if(!ro)rot.visible=false}
+ren.xr.addEventListener('sessionstart',()=>{VI.cerrar();VI.verArriba(false);ren.xr.setFoveation(.3);nuevo=1;marcar();marcas.visible=true;const r=ren.xr.getReferenceSpace();r&&r.addEventListener&&r.addEventListener('reset',()=>{if(maq)return;const c=cabeza();VI.yo.x=c.x;VI.yo.y=-c.z;VI.yo.g=c.g-Math.PI;nuevo=2})});
+ren.xr.addEventListener('sessionend',()=>{if(maq)maqueta(false);const c=cabeza(),q=pt(cerca(c.x,-c.z,VI.k.libre()));VI.yo.x=q[0];VI.yo.y=q[1];VI.yo.g=c.g-Math.PI;VI.yo.a=-.2;rig.position.set(0,0,0);rig.rotation.y=0;guia=-1;menu.m.visible=panel.visible=rot.visible=aro.visible=marcas.visible=false;for(const m of rots)m.visible=false;for(const m of mandos)m.ra.visible=m.cu.visible=m.dedos.visible=false;setTimeout(VI.k.talla,50)});
+window.VR={paso,cabeza,mandos,panel,rot,aro,llevar,menu,ficha,rots,verMenu,get maq(){return maq},get guia(){return guia},loc,rig};
 for(const m of mandos)m.ra.visible=m.cu.visible=false;
 };
 
@@ -1280,7 +1332,7 @@ let ult=0;function bucle(t){const dt=Math.min(.05,(t-ult)/1000);ult=t;cuadro(dt)
 version(3);talla();msg.hidden=true;ayuda('Arrastra para mirar. Toca el suelo para ir allí o un equipo para saber qué es.');
 document.fonts&&document.fonts.ready.then(()=>{for(const h of lista)h.w=0});
 window.VISITA={yo,orb,cuadro,version,abrir:(i,g)=>{guia=g;abrir(i,g)},verArriba,cerrar,camino,pisa,get lista(){return lista},toque,ruta:()=>ruta,ver:()=>ver};
-window.VISITA.k={T,ren,esc,cam,rig,rayo,cerca,pt,pisa,W,D,OJO,talla,libre:()=>libre};window.iniciarVR(window.VISITA);if(!window.PARADO)ren.setAnimationLoop(bucle);
+window.VISITA.k={T,ren,esc,cam,rig,rayo,cerca,pt,pisa,W,D,OJO,talla,libre:()=>libre,mats:()=>[MATE,LUZ,LIN,...Object.values(VID)]};window.iniciarVR(window.VISITA);if(!window.PARADO)ren.setAnimationLoop(bucle);
 }}
 
 </script>

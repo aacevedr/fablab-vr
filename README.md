@@ -6,7 +6,7 @@ Recorrido por el aula de control numérico en tres estados: actual, tras las obr
 
 ## Mandos en las gafas
 
+- Menú: botón X o Y del mando izquierdo. Sin mandos, mirar la palma de la mano izquierda. Tiene el estado de la sala, los nombres, la vista desde arriba, la visita guiada, la ayuda y la salida.
 - Gatillo o pellizco: apuntar al suelo para ir allí, o a un equipo para leer qué es.
 - Palanca izquierda: caminar. Palanca derecha: girar.
-- A o X: cambiar de estado.
-- B o Y: ver la ayuda.
+- A: cambiar de estado. B: ver la ayuda.
